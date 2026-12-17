@@ -138,8 +138,16 @@ def load_lstm():
 @st.cache_resource
 def load_cnn():
     import tensorflow as tf
-    m = tf.keras.models.load_model(P('cnn_pakcoy.keras'), compile=False)
-    return m, json.load(open(P('class_names.json')))
+    names = json.load(open(P('class_names.json')))
+    for fn in ['cnn_pakcoy.keras', 'cnn_pakcoy(1).keras', 'cnn_pakcoy (1).keras']:
+        path = P(fn)
+        if not os.path.exists(path):
+            continue
+        m = tf.keras.models.load_model(path, compile=False)
+        if m.output_shape[-1] == len(names):
+            return m, names
+    # tidak ada yang cocok: UI akan menampilkan peringatan
+    return tf.keras.models.load_model(P('cnn_pakcoy.keras'), compile=False), names
 
 raw, daily = load_data()
 
