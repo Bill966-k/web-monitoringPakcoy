@@ -264,7 +264,7 @@ elif page == 'Prediksi':
             st.dataframe(res, hide_index=True, width='stretch')
 
     with tab_cnn:
-        st.caption(f"Foto di bawah batas keyakinan {st.session_state['conf']:.2f} atau kelas non-pakcoy akan ditolak.")
+        st.caption(f"Foto dengan keyakinan di bawah {st.session_state['conf']:.2f} dianggap tidak dikenali.")
         f = st.file_uploader('Unggah foto tanaman', type=['jpg', 'jpeg', 'png', 'webp'])
         if f:
             key = f'{f.name}-{f.size}'
@@ -277,19 +277,31 @@ elif page == 'Prediksi':
             if right.button('Analisis gambar', type='primary'):
                 model, names = load_cnn()
                 x = np.array(img.resize((IMG, IMG), Image.BILINEAR), dtype='float32')[None]
-                p = model.predict(x, verbose=0)[0]
+                p_all = model.predict(x, verbose=0)[0]
+
+                if len(p_all) != len(names):
+                    st.error(f'Model punya {len(p_all)} output, tapi class_names.json punya '
+                             f'{len(names)} kelas. Upload ulang cnn_pakcoy.keras dan '
+                             f'class_names.json dari training yang sama.')
+                    st.stop()
+
+                keep = [k for k, n in enumerate(names) if n != 'Bukan_Pakcoy']
+                p = p_all[keep]
+                nm = [names[k] for k in keep]
                 i = int(np.argmax(p))
-                if names[i] == 'Bukan_Pakcoy' or p[i] < st.session_state['conf']:
-                    with right: card('Hasil analisis', '⚠️ Bukan pakcoy', f'tidak dikenali · {p[i]*100:.1f}%')
-                    hasil = 'Bukan pakcoy'
+
+                if p[i] < st.session_state['conf']:
+                    with right: card('Hasil analisis', 'Tidak dikenali', f'keyakinan {p[i]*100:.1f}% (di bawah batas)')
+                    hasil = 'Tidak dikenali'
                 else:
-                    with right: card('Hasil analisis', names[i].replace('_', ' '), f'keyakinan {p[i]*100:.1f}%')
-                    hasil = names[i]
-                dfp = pd.DataFrame({'Kelas': [n.replace('_', ' ') for n in names], 'Probabilitas': p})
+                    with right: card('Hasil analisis', nm[i].replace('_', ' '), f'keyakinan {p[i]*100:.1f}%')
+                    hasil = nm[i]
+
+                dfp = pd.DataFrame({'Fase': [n.replace('_', ' ') for n in nm], 'Probabilitas': p})
                 ch = alt.Chart(dfp).mark_bar(color=LIME, cornerRadiusEnd=4).encode(
-                    y=alt.Y('Kelas:N', sort='-x', title=None),
+                    y=alt.Y('Fase:N', sort='-x', title=None),
                     x=alt.X('Probabilitas:Q', scale=alt.Scale(domain=[0, 1]), title=None))
-                right.altair_chart(theme(ch, 180, 'Probabilitas per kelas'), theme=None, width='stretch')
+                right.altair_chart(theme(ch, 160, 'Probabilitas per fase'), theme=None, width='stretch')
                 log('Analisis CNN', f'{f.name} → {hasil} ({p[i]*100:.1f}%)')
 
 # ================= DATASET =================
